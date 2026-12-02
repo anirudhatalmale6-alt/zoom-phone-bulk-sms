@@ -10,6 +10,9 @@ const { parseContactsFile } = require('./lib/parseFile');
 const auth = require('./lib/auth');
 const { router: listsRouter } = require('./routes/lists');
 const contactsRouter = require('./routes/contacts');
+const campaignsRouter = require('./routes/campaigns');
+const { router: zoomRouter, oauthCallback } = require('./routes/zoom');
+const sender = require('./lib/sender');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -28,6 +31,9 @@ app.post('/api/login', loginLimiter, (req, res) => {
 app.post('/api/logout', (_req, res) => { auth.clearSession(res); res.json({ ok: true }); });
 app.get('/api/me', (req, res) => res.json({ loggedIn: auth.isLoggedIn(req) }));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// Zoom sends the browser back here (via the HTTPS return page). Protected by the one-time state value.
+app.get('/oauth/callback', oauthCallback);
 
 app.use('/api', auth.requireAuth);
 
@@ -52,6 +58,8 @@ app.post('/api/import/paste', async (req, res) => {
 
 app.use('/api/lists', listsRouter);
 app.use('/api/contacts', contactsRouter);
+app.use('/api/campaigns', campaignsRouter);
+app.use('/api/zoom', zoomRouter);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
@@ -78,6 +86,7 @@ if (!process.env.APP_PASSWORD) {
   console.error('APP_PASSWORD is missing from the .env file. Delete .env and run the start file again to set it up.');
   process.exit(1);
 }
+sender.start();
 app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`\n  Zoom SMS is running:  http://localhost:${PORT}\n  Database file: ${require('./db').file}\n  Keep this window open while you use the app.\n`);
   if (process.argv.includes('--open')) openBrowser(`http://localhost:${PORT}`);

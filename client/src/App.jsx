@@ -11,6 +11,7 @@ export default function App() {
   const [lists, setLists] = useState([]);
   const [view, setView] = useState({ type: 'import' });
   const [toast, setToast] = useState(null);
+  const [sendKey, setSendKey] = useState(0);
 
   const notify = useCallback((msg, kind = 'ok') => setToast({ msg, kind, at: Date.now() }), []);
 
@@ -19,6 +20,18 @@ export default function App() {
   }, []);
 
   useEffect(() => { api.me().then((r) => setAuth(r.loggedIn)).catch(() => setAuth(false)); }, []);
+
+  // Coming back from Zoom login: /?zoom=connected or /?zoom=error&msg=...
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const z = q.get('zoom');
+    if (!z) return;
+    setView({ type: 'send' });
+    setSendKey((k) => k + 1);
+    if (z === 'connected') notify('Zoom connected');
+    else notify(q.get('msg') || 'Zoom connection failed', 'bad');
+    window.history.replaceState(null, '', '/');
+  }, [notify]);
   useEffect(() => { if (auth) refreshLists(); }, [auth, refreshLists]);
 
   if (auth === null) return <div className="center muted">Loading…</div>;
@@ -35,7 +48,7 @@ export default function App() {
           <button className={`nav-item ${view.type === 'import' ? 'active' : ''}`} onClick={() => setView({ type: 'import' })}>
             <span className="nav-icon">＋</span> Import numbers
           </button>
-          <button className={`nav-item ${view.type === 'send' ? 'active' : ''}`} onClick={() => setView({ type: 'send' })}>
+          <button className={`nav-item ${view.type === 'send' ? 'active' : ''}`} onClick={() => { setView({ type: 'send' }); setSendKey((k) => k + 1); }}>
             <span className="nav-icon">✉</span> Send message
           </button>
         </nav>
@@ -76,7 +89,7 @@ export default function App() {
             onImportMore={() => setView({ type: 'import', targetListId: view.id })}
           />
         )}
-        {view.type === 'send' && <SendView lists={lists} />}
+        {view.type === 'send' && <SendView key={sendKey} lists={lists} notify={notify} />}
       </main>
       <Toast toast={toast} onDone={() => setToast(null)} />
     </div>

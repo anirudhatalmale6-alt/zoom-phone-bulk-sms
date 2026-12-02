@@ -33,3 +33,22 @@ CREATE TABLE IF NOT EXISTS message_log (
 );
 CREATE INDEX IF NOT EXISTS message_log_contact_idx ON message_log(contact_id);
 CREATE INDEX IF NOT EXISTS message_log_status_idx ON message_log(status);
+
+-- Key/value app settings (Zoom tokens, sender number). Never sent to the browser.
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT
+);
+
+-- One row per "Send" press. message_log rows point at it.
+CREATE TABLE IF NOT EXISTS campaigns (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  list_id     INTEGER REFERENCES lists(id) ON DELETE SET NULL,
+  list_name   TEXT NOT NULL DEFAULT '',
+  body        TEXT NOT NULL,
+  sender      TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'running',   -- running | paused | done | cancelled
+  error       TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  finished_at TEXT
+);

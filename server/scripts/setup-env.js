@@ -24,8 +24,8 @@ const ask = async (q) => {
     password = await ask('Choose a password for the app login (6+ characters): ');
     if (password.length < 6) console.log('  Too short, please try again.');
   }
-  console.log('\nZoom details. You can press Enter to skip these now and add them to the .env file later.');
-  const accountId = await ask('  Zoom Account ID: ');
+  console.log('\nZoom app details (from your General app in marketplace.zoom.us).');
+  console.log('You can press Enter to skip these now and add them to the .env file later.');
   const clientId = await ask('  Zoom Client ID: ');
   const clientSecret = await ask('  Zoom Client Secret: ');
   const sender = await ask('  Zoom Phone number to send from (e.g. +14155550123): ');
@@ -39,7 +39,6 @@ const ask = async (q) => {
     'COOKIE_SECURE=false',
     'DEFAULT_COUNTRY=US',
     '',
-    `ZOOM_ACCOUNT_ID=${accountId}`,
     `ZOOM_CLIENT_ID=${clientId}`,
     `ZOOM_CLIENT_SECRET=${clientSecret}`,
     `ZOOM_SENDER_NUMBER=${sender}`,

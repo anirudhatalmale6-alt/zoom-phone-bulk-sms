@@ -24,14 +24,34 @@ Numbers only: there is no Name column in the app (the `name` field stays empty i
 - Number grid: click to edit a number, delete one or several selected numbers, search, add a single number, rename or delete a list
 - Team login (shared password from `.env`, httpOnly signed cookie, rate-limited)
 
-Next milestone: the Send screen (Zoom Phone SMS API) writes every result to `message_log`.
+## Sending (Send message screen)
+1. **Zoom app**: in marketplace.zoom.us create a **General app**, *User-managed*, with
+   OAuth Redirect URL (and Allow List) = `https://anirudhatalmale6-alt.github.io/zoom-connect/`
+   and the Zoom Phone SMS scopes. Server-to-Server OAuth apps **cannot** send SMS (Zoom limitation).
+   Zoom also rejects `localhost` redirect URLs, so that small HTTPS page forwards Zoom's one-time code back to
+   `http://localhost:<PORT>/oauth/callback` on the same computer (fallback: it shows the code to paste).
+2. Enter the Client ID / Secret on the Send screen (saved only in the local database), click **Connect Zoom**,
+   and log in as the Zoom user who owns the sending number.
+3. Pick a list, type the message, **Send**. Each number gets its own text (no group messages), one at a time
+   (`SEND_DELAY_MS`, default 1 s). Progress and per-number status update live.
+
+Safety rules in the sender:
+- Status is saved before and after every Zoom call. A timeout or an app closed mid-send marks that number **Unknown**,
+  which is never resent automatically ("Resend them anyway" is a separate, confirmed action).
+- Rate limits / Zoom 5xx are retried up to 3 times with back-off. Invalid numbers are marked **Failed**
+  ("Retry failed" resends only those).
+- Missing scope, expired/revoked connection or wrong sender number pause the whole send (nothing is marked failed);
+  fix it and click **Resume**.
+- Zoom tokens and the Client Secret never leave the server process and are scrubbed from error messages.
 
 ## Database
 Tables are created automatically on startup (`server/src/schema.sql`):
 SQLite file `data/zsms.db`.
 - `lists` (id, name, timestamps)
 - `contacts` (id, list_id, name, phone, timestamps), unique per list + phone
-- `message_log` (id, contact_id, list_id, phone, body, status, error, zoom_message_id, created_at, sent_at, updated_at)
+- `campaigns` (one per Send: list, body, sender, status running/paused/done/cancelled)
+- `message_log` (id, campaign_id, contact_id, list_id, phone, body, status queued/sending/sent/failed/unknown/cancelled, error, zoom_message_id, zoom_session_id, attempts, created_at, sent_at, updated_at)
+- `settings` (Zoom credentials/tokens, sender number; local only)
 
 ## Manual setup (developers)
 ```bash
@@ -53,3 +73,8 @@ Development: run the server and `npm run dev` in `client/` (Vite proxies `/api` 
 | POST | `/lists/:id/contacts` | add contacts to a list |
 | PATCH/DELETE | `/contacts/:id` | edit / delete a contact |
 | POST | `/contacts/bulk-delete` | `{ids:[...]}` |
+| GET | `/zoom/status` | connection state (no secrets) |
+| POST | `/zoom/credentials` · `/zoom/connect` · `/zoom/code` · `/zoom/disconnect` · `/zoom/sender` | Zoom setup |
+| GET/POST | `/campaigns` | list sends / start a send `{list_id, message}` |
+| GET | `/campaigns/:id` | one send with per-number status |
+| POST | `/campaigns/:id/retry` · `/resume` · `/cancel` | retry failed (`{include_unknown}`), resume, stop |
