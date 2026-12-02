@@ -1,0 +1,69 @@
+require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env'), quiet: true });
+const path = require('path');
+const fs = require('fs');
+const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const multer = require('multer');
+const { migrate } = require('./db');
+const { parseContactsFile } = require('./lib/parseFile');
+const auth = require('./lib/auth');
+const { router: listsRouter } = require('./routes/lists');
+const contactsRouter = require('./routes/contacts');
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(express.json({ limit: '20mb' }));
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+// --- auth ---
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 });
+app.post('/api/login', loginLimiter, (req, res) => {
+  if (!auth.passwordMatches(req.body?.password)) return res.status(401).json({ error: 'Wrong password' });
+  auth.setSession(res);
+  res.json({ ok: true });
+});
+app.post('/api/logout', (_req, res) => { auth.clearSession(res); res.json({ ok: true }); });
+app.get('/api/me', (req, res) => res.json({ loggedIn: auth.isLoggedIn(req) }));
+app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+app.use('/api', auth.requireAuth);
+
+// --- import preview: parse CSV/XLSX, return rows for the grid (nothing saved yet) ---
+app.post('/api/import/preview', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const result = await parseContactsFile(req.file.buffer, req.file.originalname);
+    res.json({ filename: req.file.originalname, ...result });
+  } catch (e) { next(e); }
+});
+
+app.use('/api/lists', listsRouter);
+app.use('/api/contacts', contactsRouter);
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+// --- serve the built React app ---
+const dist = path.join(__dirname, '..', '..', 'client', 'dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist, { index: false }));
+  app.get('/{*splat}', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(dist, 'index.html'));
+  });
+}
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'File is too large (max 10 MB)' });
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? 'Server error' : err.message });
+});
+
+const PORT = Number(process.env.PORT || 4000);
+migrate()
+  .then(() => app.listen(PORT, process.env.HOST || '127.0.0.1', () => console.log(`Zoom SMS app on :${PORT}`)))
+  .catch((e) => { console.error('Startup failed:', e.message); process.exit(1); });
