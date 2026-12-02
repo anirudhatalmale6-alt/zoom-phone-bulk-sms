@@ -30,7 +30,7 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
       setRows(res.rows.map((r, i) => ({ ...r, key: i })));
       setWarnings(res.warnings || []);
       if (!name) setName(res.filename === 'Pasted numbers' ? `Pasted ${new Date().toLocaleDateString()}` : res.filename.replace(/\.(csv|xlsx)$/i, ''));
-      if (!res.rows.length) setError('No contacts found.');
+      if (!res.rows.length) setError('No phone numbers found.');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
@@ -40,18 +40,18 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
 
   const save = async () => {
     setSaving(true); setError('');
-    const contacts = rows.map((r) => ({ name: r.name, phone: r.phone }));
+    const contacts = rows.map((r) => ({ name: '', phone: r.phone }));
     try {
       let listId; let msg;
       if (mode === 'new') {
         const res = await api.createList(name.trim(), contacts);
         listId = res.list.id;
-        msg = `Saved "${res.list.name}" with ${res.inserted} contact(s)`;
+        msg = `Saved "${res.list.name}" with ${res.inserted} number(s)`;
         if (res.skipped.length) msg += ` · ${res.skipped.length} skipped`;
       } else {
         listId = Number(existingId);
         const res = await api.addContacts(listId, contacts);
-        msg = `Added ${res.inserted} contact(s) to "${target?.name}"`;
+        msg = `Added ${res.inserted} number(s) to "${target?.name}"`;
         if (res.already_in_list) msg += ` · ${res.already_in_list} already in the list`;
         if (res.skipped.length) msg += ` · ${res.skipped.length} skipped`;
       }
@@ -66,8 +66,8 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
     <div>
       <header className="page-head">
         <div>
-          <h1>Import contacts</h1>
-          <p className="muted">Upload a file, check and fix the rows, then save them as a list you can reuse.</p>
+          <h1>Import numbers</h1>
+          <p className="muted">Upload a file or paste numbers, check them, then save them as a list you can reuse.</p>
         </div>
       </header>
 
@@ -80,7 +80,7 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
               rows={6}
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
-              placeholder={'One per line. Any of these work:\n7065550123\n+17065550123\nJohn Smith, 706-555-0123'}
+              placeholder={'One number per line, for example:\n7065550123\n+17065550124\n(706) 555-0125'}
             />
             <button className="btn primary" disabled={busy || !pasted.trim()} onClick={onPaste}>Check numbers</button>
           </div>
@@ -94,7 +94,7 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
             <div className="file-info">
               <div><b>{file}</b></div>
               <div className="muted small">
-                {rows.length} row(s) · <span className="ok-text">{validCount} ready</span>
+                {rows.length} number(s) · <span className="ok-text">{validCount} ready</span>
                 {badCount > 0 && <> · <span className="error-text">{badCount} need fixing</span></>}
               </div>
             </div>
@@ -112,7 +112,7 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
                 </select>
               )}
               <button className="btn primary" disabled={!canSave} onClick={save}>
-                {saving ? 'Saving…' : `Save ${badCount ? validCount : rows.length} contact(s)`}
+                {saving ? 'Saving…' : `Save ${badCount ? validCount : rows.length} number(s)`}
               </button>
               <button className="btn ghost" onClick={() => { setRows([]); setFile(null); setWarnings([]); setError(''); }}>Cancel</button>
             </div>
@@ -121,19 +121,18 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
           {warnings.map((w) => <div key={w} className="alert warn">{w}</div>)}
           {badCount > 0 && (
             <div className="alert warn">
-              {badCount} row(s) have a problem and won't be saved unless you fix them. Edited numbers are re-checked when you save.
+              {badCount} number(s) have a problem and won't be saved unless you fix them. Edited numbers are re-checked when you save.
               <button className="btn small ghost" onClick={removeInvalid}>Remove them</button>
             </div>
           )}
 
           <div className="card grid-card">
             <table className="grid">
-              <thead><tr><th className="num">#</th><th>Name</th><th>Phone number</th><th>Status</th><th /></tr></thead>
+              <thead><tr><th className="num">#</th><th>Phone number</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.key} className={r.error ? 'bad' : ''}>
                     <td className="num muted">{i + 1}</td>
-                    <td><input className="cell" value={r.name} onChange={(e) => edit(r.key, 'name', e.target.value)} /></td>
                     <td><input className="cell mono" value={r.phone} onChange={(e) => edit(r.key, 'phone', e.target.value)} /></td>
                     <td>{r.error ? <span className="pill bad">{r.error}</span> : <span className="pill ok">{r.edited ? 'Edited' : 'OK'}</span>}</td>
                     <td className="actions"><button className="icon-btn" title="Remove row" onClick={() => remove(r.key)}>✕</button></td>

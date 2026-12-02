@@ -120,7 +120,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .pill.bad { background: var(--bad-bg); color: var(--bad); font-weight: 500; }
 
 .add-row { display: flex; gap: 8px; padding: 12px; align-items: center; flex-wrap: wrap; }
-.add-row input { flex: 1; min-width: 160px; max-width: 280px; }
+.add-row input { flex: 1; min-width: 160px; max-width: 320px; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
 .search { width: 300px; }
 

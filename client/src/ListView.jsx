@@ -46,7 +46,6 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(new Set());
-  const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [addErr, setAddErr] = useState('');
   const [renaming, setRenaming] = useState(false);
@@ -59,10 +58,9 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
 
   const shown = useMemo(() => {
     if (!list) return [];
-    const s = q.trim().toLowerCase();
-    if (!s) return list.contacts;
-    const digits = s.replace(/\D/g, '');
-    return list.contacts.filter((c) => c.name.toLowerCase().includes(s) || (digits && c.phone.includes(digits)));
+    const digits = q.replace(/\D/g, '');
+    if (!digits) return list.contacts;
+    return list.contacts.filter((c) => c.phone.includes(digits));
   }, [list, q]);
 
   if (error) return <div className="alert error">{error}</div>;
@@ -76,22 +74,22 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
   };
 
   const removeOne = async (c) => {
-    if (!window.confirm(`Delete ${c.name || c.phone}?`)) return;
+    if (!window.confirm(`Delete ${c.phone}?`)) return;
     await api.deleteContact(c.id);
     setList((l) => ({ ...l, contacts: l.contacts.filter((x) => x.id !== c.id) }));
     setSelected((s) => { const n = new Set(s); n.delete(c.id); return n; });
-    notify('Contact deleted');
+    notify('Number deleted');
     onChanged();
   };
 
   const removeSelected = async () => {
     const ids = [...selected];
     if (!ids.length) return;
-    if (!window.confirm(`Delete ${ids.length} selected contact(s)?`)) return;
+    if (!window.confirm(`Delete ${ids.length} selected number(s)?`)) return;
     const r = await api.bulkDelete(ids);
     setList((l) => ({ ...l, contacts: l.contacts.filter((x) => !selected.has(x.id)) }));
     setSelected(new Set());
-    notify(`${r.deleted} contact(s) deleted`);
+    notify(`${r.deleted} number(s) deleted`);
     onChanged();
   };
 
@@ -99,11 +97,11 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
     e.preventDefault();
     setAddErr('');
     try {
-      const r = await api.addContacts(listId, [{ name: newName, phone: newPhone }]);
+      const r = await api.addContacts(listId, [{ name: '', phone: newPhone }]);
       if (!r.inserted) { setAddErr('That number is already in this list'); return; }
-      setNewName(''); setNewPhone('');
+      setNewPhone('');
       await load();
-      notify('Contact added');
+      notify('Number added');
       onChanged();
     } catch (err) { setAddErr(err.message); }
   };
@@ -115,7 +113,7 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
   };
 
   const deleteList = async () => {
-    if (!window.confirm(`Delete the list "${list.name}" and all ${list.contacts.length} contact(s) in it? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete the list "${list.name}" and all ${list.contacts.length} number(s) in it? This cannot be undone.`)) return;
     await api.deleteList(listId);
     notify('List deleted');
     onDeleted();
@@ -138,7 +136,7 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
           ) : (
             <h1 className="editable-title" onClick={() => setRenaming(true)} title="Click to rename">{list.name}</h1>
           )}
-          <p className="muted">{list.contacts.length} contact(s) · click any name or number to edit it</p>
+          <p className="muted">{list.contacts.length} number(s) · click any number to edit it</p>
         </div>
         <div className="head-actions">
           <button className="btn" onClick={onImportMore}>Import more</button>
@@ -147,14 +145,13 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
       </header>
 
       <form className="card add-row" onSubmit={addOne}>
-        <input placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} />
         <input placeholder="Phone number" className="mono" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
-        <button className="btn primary" disabled={!newPhone.trim()}>Add contact</button>
+        <button className="btn primary" disabled={!newPhone.trim()}>Add number</button>
         {addErr && <span className="error-text small">{addErr}</span>}
       </form>
 
       <div className="toolbar">
-        <input className="search" placeholder="Search name or number…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Search number…" value={q} onChange={(e) => setQ(e.target.value)} />
         {selected.size > 0 && (
           <button className="btn danger-ghost" onClick={removeSelected}>Delete {selected.size} selected</button>
         )}
@@ -165,7 +162,7 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
           <thead>
             <tr>
               <th className="chk"><input type="checkbox" checked={allShownSelected} onChange={toggleAll} aria-label="Select all" /></th>
-              <th>Name</th><th>Phone number</th><th>Added</th><th />
+              <th>Phone number</th><th>Added</th><th />
             </tr>
           </thead>
           <tbody>
@@ -175,14 +172,13 @@ export default function ListView({ listId, notify, onChanged, onDeleted, onImpor
                   <input type="checkbox" checked={selected.has(c.id)} aria-label="Select row"
                     onChange={() => setSelected((s) => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })} />
                 </td>
-                <td><EditableCell value={c.name} onSave={(v) => saveField(c, 'name', v)} /></td>
                 <td><EditableCell value={c.phone} mono onSave={(v) => saveField(c, 'phone', v)} /></td>
                 <td className="muted small">{new Date(c.created_at).toLocaleDateString()}</td>
-                <td className="actions"><button className="icon-btn" title="Delete contact" onClick={() => removeOne(c)}>🗑</button></td>
+                <td className="actions"><button className="icon-btn" title="Delete number" onClick={() => removeOne(c)}>🗑</button></td>
               </tr>
             ))}
             {!shown.length && (
-              <tr><td colSpan={5} className="empty muted">{q ? 'No contacts match your search.' : 'This list is empty.'}</td></tr>
+              <tr><td colSpan={4} className="empty muted">{q ? 'No numbers match your search.' : 'This list is empty.'}</td></tr>
             )}
           </tbody>
         </table>

@@ -75,7 +75,6 @@ async function parseContactsFile(buffer, filename) {
       const name = cells.find((v, k) => k !== p && v) || '';
       return { name, raw_phone: cells[p] || '' };
     });
-    warnings.push('No "Name" / "Phone Number" header found - picked the phone number and name out of each row. Please check the grid below.');
   } else {
     picked = dataRows.map((r) => ({ name: nameIdx >= 0 ? cellText(r[nameIdx]).trim() : '', raw_phone: cellText(r[phoneIdx]).trim() }));
   }

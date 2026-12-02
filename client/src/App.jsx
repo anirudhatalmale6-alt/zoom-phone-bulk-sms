@@ -33,7 +33,7 @@ export default function App() {
         </div>
         <nav>
           <button className={`nav-item ${view.type === 'import' ? 'active' : ''}`} onClick={() => setView({ type: 'import' })}>
-            <span className="nav-icon">＋</span> Import contacts
+            <span className="nav-icon">＋</span> Import numbers
           </button>
           <button className={`nav-item ${view.type === 'send' ? 'active' : ''}`} onClick={() => setView({ type: 'send' })}>
             <span className="nav-icon">✉</span> Send message

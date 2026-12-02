@@ -15,12 +15,13 @@ On a Mac, if you see "cannot be opened because it is from an unidentified develo
 
 Your data is saved in `data/zsms.db`. Copy that file to back it up. Settings are in `.env`; edit it with any text editor and restart the app.
 
-## Features (milestone 1 – contact management)
-- Drag-and-drop CSV / Excel (.xlsx) import, or paste numbers straight into a box (one per line, with or without names). It reads the `Name` and `Phone Number` columns and recognises common header variants
+## Features (milestone 1 – number lists)
+Numbers only: there is no Name column in the app (the `name` field stays empty in the database).
+- Drag-and-drop CSV / Excel (.xlsx) import, or paste numbers straight into a box (one per line, with or without names). A file can be a single column of numbers with no header, or have a `Phone Number` column
 - Preview grid before saving: invalid or duplicate numbers are highlighted and can be fixed inline or removed
 - Phone numbers are converted to E.164 (`+14155550123`), the format Zoom expects (`DEFAULT_COUNTRY` is used for numbers without a country code)
 - Saved lists: create a new list or add to an existing one (duplicates are skipped automatically)
-- Contact grid: click to edit name/number, delete one row or several selected rows, search, add a single contact, rename or delete a list
+- Number grid: click to edit a number, delete one or several selected numbers, search, add a single number, rename or delete a list
 - Team login (shared password from `.env`, httpOnly signed cookie, rate-limited)
 
 Next milestone: the Send screen (Zoom Phone SMS API) writes every result to `message_log`.

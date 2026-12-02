@@ -4,7 +4,7 @@ export default function SendView({ lists }) {
       <header className="page-head">
         <div>
           <h1>Send message</h1>
-          <p className="muted">Write one text and send it to every contact in a saved list through Zoom Phone.</p>
+          <p className="muted">Write one text and send it to every number in a saved list through Zoom Phone.</p>
         </div>
       </header>
       <div className="card soon">
