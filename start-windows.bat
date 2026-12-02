@@ -9,14 +9,19 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist "server\node_modules" (
-  echo Installing, please wait. This only happens the first time...
-  call npm --prefix server install --omit=dev || goto :error
+rem Install / rebuild on first run and whenever VERSION changes (after an update).
+set "NEEDBUILD="
+if not exist "client\dist\index.html" set NEEDBUILD=1
+if not exist "client\dist\VERSION" set NEEDBUILD=1
+if not defined NEEDBUILD (
+  fc /b "VERSION" "client\dist\VERSION" >nul 2>nul || set NEEDBUILD=1
 )
-if not exist "client\dist\index.html" (
-  echo Building the app, please wait. This only happens the first time...
+if defined NEEDBUILD (
+  echo Installing / updating, please wait. This only happens after a new version...
+  call npm --prefix server install --omit=dev || goto :error
   call npm --prefix client install || goto :error
   call npm --prefix client run build || goto :error
+  copy /y "VERSION" "client\dist\VERSION" >nul
 )
 if not exist ".env" (
   node server\scripts\setup-env.js || goto :error

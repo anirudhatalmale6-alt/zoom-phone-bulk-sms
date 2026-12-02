@@ -13,6 +13,10 @@ It runs on your own computer, so no hosting is needed. Your Zoom credentials sta
 
 On a Mac, if you see "cannot be opened because it is from an unidentified developer", right-click `start-mac.command` → **Open** → **Open**.
 
+**Updating to a new version:** close the black window, unzip the new version *on top of* the existing folder and choose
+"Replace the files". Your `data` folder and `.env` are not in the ZIP, so lists, sends and settings are kept.
+The start file notices the new `VERSION` and rebuilds automatically.
+
 Your data is saved in `data/zsms.db`. Copy that file to back it up. Settings are in `.env`; edit it with any text editor and restart the app.
 
 ## Features (milestone 1 – number lists)

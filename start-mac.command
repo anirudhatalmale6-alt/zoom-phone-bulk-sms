@@ -10,13 +10,12 @@ fi
 
 fail() { echo; echo "Something went wrong. Please send a screenshot of this window."; read -r -p "Press Enter to close..."; exit 1; }
 
-if [ ! -d server/node_modules ]; then
-  echo "Installing, please wait. This only happens the first time..."
+# Install / rebuild on first run and whenever VERSION changes (after an update).
+if [ ! -f client/dist/index.html ] || ! cmp -s VERSION client/dist/VERSION; then
+  echo "Installing / updating, please wait. This only happens after a new version..."
   npm --prefix server install --omit=dev || fail
-fi
-if [ ! -f client/dist/index.html ]; then
-  echo "Building the app, please wait. This only happens the first time..."
   npm --prefix client install && npm --prefix client run build || fail
+  cp VERSION client/dist/VERSION
 fi
 if [ ! -f .env ]; then
   node server/scripts/setup-env.js || fail
