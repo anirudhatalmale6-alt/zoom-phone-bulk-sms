@@ -40,6 +40,16 @@ app.post('/api/import/preview', upload.single('file'), async (req, res, next) =>
   } catch (e) { next(e); }
 });
 
+// --- paste preview: numbers (and optional names) typed or pasted into a box ---
+app.post('/api/import/paste', async (req, res) => {
+  const text = String(req.body?.text ?? '');
+  if (!text.trim()) return res.status(400).json({ error: 'Nothing pasted' });
+  // Accept "Name, number", "Name<TAB>number" (copied from Excel) or just one number per line.
+  const csv = text.split(/\r?\n/).map((l) => l.replace(/\t/g, ',')).join('\n');
+  const result = await parseContactsFile(Buffer.from(csv, 'utf8'), 'pasted.csv');
+  res.json({ filename: 'Pasted numbers', rows: result.rows, warnings: [] });
+});
+
 app.use('/api/lists', listsRouter);
 app.use('/api/contacts', contactsRouter);
 

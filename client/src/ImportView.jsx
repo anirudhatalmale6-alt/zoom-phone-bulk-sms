@@ -17,15 +17,20 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
   const validCount = useMemo(() => rows.filter((r) => !r.error).length, [rows]);
   const badCount = rows.length - validCount;
 
-  const onFile = async (f) => {
+  const [pasted, setPasted] = useState('');
+
+  const onFile = (f) => load(() => api.preview(f));
+  const onPaste = () => load(() => api.pastePreview(pasted));
+
+  const load = async (fetcher) => {
     setBusy(true); setError('');
     try {
-      const res = await api.preview(f);
+      const res = await fetcher();
       setFile(res.filename);
       setRows(res.rows.map((r, i) => ({ ...r, key: i })));
       setWarnings(res.warnings || []);
-      if (!name) setName(res.filename.replace(/\.(csv|xlsx)$/i, ''));
-      if (!res.rows.length) setError('No contacts found in this file.');
+      if (!name) setName(res.filename === 'Pasted numbers' ? `Pasted ${new Date().toLocaleDateString()}` : res.filename.replace(/\.(csv|xlsx)$/i, ''));
+      if (!res.rows.length) setError('No contacts found.');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
@@ -66,7 +71,21 @@ export default function ImportView({ lists, targetListId, notify, onSaved }) {
         </div>
       </header>
 
-      {!rows.length && <Dropzone onFile={onFile} busy={busy} />}
+      {!rows.length && (
+        <>
+          <Dropzone onFile={onFile} busy={busy} />
+          <div className="or"><span>or paste numbers</span></div>
+          <div className="card paste-card">
+            <textarea
+              rows={6}
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              placeholder={'One per line. Any of these work:\n7065550123\n+17065550123\nJohn Smith, 706-555-0123'}
+            />
+            <button className="btn primary" disabled={busy || !pasted.trim()} onClick={onPaste}>Check numbers</button>
+          </div>
+        </>
+      )}
       {error && <div className="alert error">{error}</div>}
 
       {rows.length > 0 && (

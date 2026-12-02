@@ -21,6 +21,7 @@ export const api = {
   login: (password) => request('POST', '/api/login', { password }),
   logout: () => request('POST', '/api/logout'),
   preview: (file) => { const f = new FormData(); f.append('file', file); return request('POST', '/api/import/preview', f, true); },
+  pastePreview: (text) => request('POST', '/api/import/paste', { text }),
   lists: () => request('GET', '/api/lists'),
   list: (id) => request('GET', `/api/lists/${id}`),
   createList: (name, contacts) => request('POST', '/api/lists', { name, contacts }),

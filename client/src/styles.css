@@ -139,3 +139,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
   .sidebar { position: static; height: auto; }
   .main { padding: 20px; }
 }
+
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 18px 0; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.paste-card { padding: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.paste-card textarea { width: 100%; resize: vertical; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13.5px; }

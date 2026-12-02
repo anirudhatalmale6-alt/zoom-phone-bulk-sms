@@ -16,7 +16,7 @@ On a Mac, if you see "cannot be opened because it is from an unidentified develo
 Your data is saved in `data/zsms.db`. Copy that file to back it up. Settings are in `.env`; edit it with any text editor and restart the app.
 
 ## Features (milestone 1 – contact management)
-- Drag-and-drop CSV / Excel (.xlsx) import. It reads the `Name` and `Phone Number` columns and recognises common header variants
+- Drag-and-drop CSV / Excel (.xlsx) import, or paste numbers straight into a box (one per line, with or without names). It reads the `Name` and `Phone Number` columns and recognises common header variants
 - Preview grid before saving: invalid or duplicate numbers are highlighted and can be fixed inline or removed
 - Phone numbers are converted to E.164 (`+14155550123`), the format Zoom expects (`DEFAULT_COUNTRY` is used for numbers without a country code)
 - Saved lists: create a new list or add to an existing one (duplicates are skipped automatically)
@@ -45,6 +45,7 @@ Development: run the server and `npm run dev` in `client/` (Vite proxies `/api` 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/import/preview` | multipart `file` (.csv/.xlsx) → parsed + validated rows (nothing saved) |
+| POST | `/import/paste` | `{text}` pasted numbers → parsed + validated rows (nothing saved) |
 | GET | `/lists` | lists with contact counts |
 | POST | `/lists` | `{name, contacts:[{name,phone}]}` create list |
 | GET/PATCH/DELETE | `/lists/:id` | get with contacts / rename / delete |

@@ -58,22 +58,30 @@ async function parseContactsFile(buffer, filename) {
   if (!rows.length) return { rows: [], warnings: ['The file is empty.'] };
 
   const headers = rows[0];
-  let nameIdx = pickColumn(headers, NAME_KEYS);
-  let phoneIdx = pickColumn(headers, PHONE_KEYS);
+  const nameIdx = pickColumn(headers, NAME_KEYS);
+  const phoneIdx = pickColumn(headers, PHONE_KEYS);
   let dataRows = rows.slice(1);
   const warnings = [];
 
+  let picked;
   if (phoneIdx === -1) {
-    // No recognised header: assume the first row is data, column A = name, B = phone.
-    nameIdx = 0;
-    phoneIdx = 1;
+    // No recognised header: the first row is data. In each row, the cell that is a valid
+    // phone number is the phone; the first other non-empty cell is the name.
     dataRows = rows;
-    warnings.push('No "Name" / "Phone Number" header found - assumed column A is Name and column B is Phone Number.');
+    picked = dataRows.map((r) => {
+      const cells = r.map((v) => cellText(v).trim());
+      let p = cells.findIndex((v) => normalizePhone(v).phone);
+      if (p === -1) p = cells.length > 1 ? 1 : 0; // nothing valid: keep it so the user can fix it
+      const name = cells.find((v, k) => k !== p && v) || '';
+      return { name, raw_phone: cells[p] || '' };
+    });
+    warnings.push('No "Name" / "Phone Number" header found - picked the phone number and name out of each row. Please check the grid below.');
+  } else {
+    picked = dataRows.map((r) => ({ name: nameIdx >= 0 ? cellText(r[nameIdx]).trim() : '', raw_phone: cellText(r[phoneIdx]).trim() }));
   }
 
   const seen = new Set();
-  const out = dataRows
-    .map((r) => ({ name: nameIdx >= 0 ? cellText(r[nameIdx]).trim() : '', raw_phone: cellText(r[phoneIdx]).trim() }))
+  const out = picked
     .filter((r) => r.name || r.raw_phone)
     .map((r) => {
       const { phone, error } = normalizePhone(r.raw_phone);
