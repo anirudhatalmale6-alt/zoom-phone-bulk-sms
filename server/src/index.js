@@ -5,7 +5,7 @@ const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const multer = require('multer');
-const { migrate } = require('./db');
+require('./db'); // opens the database and creates the tables
 const { parseContactsFile } = require('./lib/parseFile');
 const auth = require('./lib/auth');
 const { router: listsRouter } = require('./routes/lists');
@@ -64,6 +64,18 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = Number(process.env.PORT || 4000);
-migrate()
-  .then(() => app.listen(PORT, process.env.HOST || '127.0.0.1', () => console.log(`Zoom SMS app on :${PORT}`)))
-  .catch((e) => { console.error('Startup failed:', e.message); process.exit(1); });
+if (!process.env.APP_PASSWORD) {
+  console.error('APP_PASSWORD is missing from the .env file. Delete .env and run the start file again to set it up.');
+  process.exit(1);
+}
+app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+  console.log(`\n  Zoom SMS is running:  http://localhost:${PORT}\n  Database file: ${require('./db').file}\n  Keep this window open while you use the app.\n`);
+  if (process.argv.includes('--open')) openBrowser(`http://localhost:${PORT}`);
+});
+
+function openBrowser(url) {
+  const { spawn } = require('child_process');
+  const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  try { const p = spawn(cmd, args, { stdio: 'ignore', detached: true }); p.on('error', () => {}); p.unref(); } catch { /* user can open the address manually */ }
+}

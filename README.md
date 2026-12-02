@@ -1,7 +1,19 @@
 # Zoom Phone Bulk SMS – Web App
 
-React front end + Node.js/Express API + PostgreSQL.
-Your Zoom credentials stay on the server in `.env`. The browser never sees them.
+React front end + Node.js/Express API + SQLite (a single database file, nothing extra to install).
+It runs on your own computer, so no hosting is needed. Your Zoom credentials stay in the local `.env` file and the browser never sees them.
+
+## Quick start (Windows or Mac)
+1. Install **Node.js LTS** from https://nodejs.org (one time).
+2. Download this repository (green **Code** button → **Download ZIP**) and unzip it.
+3. Double-click **`start-windows.bat`** (Windows) or **`start-mac.command`** (Mac).
+   - The first run installs everything (about 1 minute) and asks you to pick a login password and, optionally, your Zoom details.
+   - Your browser then opens at http://localhost:4000.
+4. Keep the black window open while you use the app. Close it to stop the app.
+
+On a Mac, if you see "cannot be opened because it is from an unidentified developer", right-click `start-mac.command` → **Open** → **Open**.
+
+Your data is saved in `data/zsms.db`. Copy that file to back it up. Settings are in `.env`; edit it with any text editor and restart the app.
 
 ## Features (milestone 1 – contact management)
 - Drag-and-drop CSV / Excel (.xlsx) import. It reads the `Name` and `Phone Number` columns and recognises common header variants
@@ -15,34 +27,19 @@ Next milestone: the Send screen (Zoom Phone SMS API) writes every result to `mes
 
 ## Database
 Tables are created automatically on startup (`server/src/schema.sql`):
+SQLite file `data/zsms.db`.
 - `lists` (id, name, timestamps)
 - `contacts` (id, list_id, name, phone, timestamps), unique per list + phone
 - `message_log` (id, contact_id, list_id, phone, body, status, error, zoom_message_id, created_at, sent_at, updated_at)
 
-## Setup
-Requirements: Node.js 20+, PostgreSQL 13+.
-
+## Manual setup (developers)
 ```bash
-# 1. database
-sudo -u postgres psql -c "CREATE USER zsms WITH PASSWORD 'choose-a-password';"
-sudo -u postgres psql -c "CREATE DATABASE zsms OWNER zsms;"
-
-# 2. config
-cp .env.example .env        # then fill in the values
-openssl rand -hex 32        # paste as SESSION_SECRET
-
-# 3. install + build
-cd server && npm ci && cd ..
-cd client && npm ci && npm run build && cd ..
-
-# 4. run
-cd server && npm start      # serves the API and the built UI on PORT (default 4000)
+cp .env.example .env             # fill in APP_PASSWORD + SESSION_SECRET (openssl rand -hex 32)
+cd server && npm install && cd ..
+cd client && npm install && npm run build && cd ..
+node server/src/index.js         # serves the API + UI on PORT (default 4000)
 ```
-
-To run it in production, keep it running with pm2 or systemd and put Nginx (with HTTPS) in front of it,
-then set `COOKIE_SECURE=true`.
-
-Development: run `npm start` in `server/` and `npm run dev` in `client/` (Vite proxies `/api` to port 4000).
+Development: run the server and `npm run dev` in `client/` (Vite proxies `/api` to port 4000).
 
 ## API (all under `/api`, login required)
 | Method | Path | Purpose |
