@@ -38,8 +38,17 @@ class ZoomError extends Error {
   }
 }
 
+// PUBLIC_URL (e.g. https://sms.example.com) is set when the app is hosted; the return page then
+// forwards Zoom's code to that site instead of to localhost.
+function publicUrl() {
+  const u = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  return /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(u) ? u : '';
+}
+
 function authorizeUrl(port) {
-  const state = `${crypto.randomBytes(12).toString('hex')}.${port}`;
+  const rand = crypto.randomBytes(12).toString('hex');
+  const site = publicUrl();
+  const state = site ? `${rand}~${Buffer.from(site).toString('base64url')}` : `${rand}.${port}`;
   setSetting('zoom_oauth_state', JSON.stringify({ state, at: Date.now() }));
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId(), redirect_uri: redirectUri(), state });
   return `${OAUTH_BASE}/oauth/authorize?${q}`;
