@@ -7,7 +7,7 @@ const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const multer = require('multer');
-require('./db'); // opens the database and creates the tables
+const { migrate, engine, file } = require('./db');
 const { parseContactsFile } = require('./lib/parseFile');
 const auth = require('./lib/auth');
 const { router: listsRouter } = require('./routes/lists');
@@ -88,10 +88,18 @@ if (!process.env.APP_PASSWORD) {
   console.error('APP_PASSWORD is missing from the .env file. Delete .env and run the start file again to set it up.');
   process.exit(1);
 }
-sender.start();
-app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
-  console.log(`\n  Zoom SMS is running:  http://localhost:${PORT}\n  Database file: ${require('./db').file}\n  Keep this window open while you use the app.\n`);
-  if (process.argv.includes('--open')) openBrowser(`http://localhost:${PORT}`);
+
+(async () => {
+  await migrate();
+  await sender.start();
+  app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+    const where = engine === 'postgres' ? 'Postgres (DATABASE_URL)' : file;
+    console.log(`\n  Zoom SMS is running:  http://localhost:${PORT}\n  Database: ${where}\n  Keep this window open while you use the app.\n`);
+    if (process.argv.includes('--open')) openBrowser(`http://localhost:${PORT}`);
+  });
+})().catch((e) => {
+  console.error('Startup failed:', e.message);
+  process.exit(1);
 });
 
 function openBrowser(url) {

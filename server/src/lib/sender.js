@@ -12,29 +12,29 @@ let running = false;
 let wake = null;
 
 const q = {
-  nextCampaign: db.prepare("SELECT * FROM campaigns WHERE status = 'running' ORDER BY id LIMIT 1"),
-  nextRow: db.prepare("SELECT * FROM message_log WHERE campaign_id = ? AND status = 'queued' ORDER BY id LIMIT 1"),
-  markSending: db.prepare(`UPDATE message_log SET status = 'sending', attempts = attempts + 1, updated_at = ${NOW} WHERE id = ? AND status = 'queued'`),
-  markSent: db.prepare(`UPDATE message_log SET status = 'sent', error = NULL, zoom_message_id = ?, zoom_session_id = ?, sent_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`),
-  markFailed: db.prepare(`UPDATE message_log SET status = ?, error = ?, updated_at = ${NOW} WHERE id = ?`),
-  requeue: db.prepare(`UPDATE message_log SET status = 'queued', error = ?, updated_at = ${NOW} WHERE id = ?`),
-  campaignStatus: db.prepare('SELECT status FROM campaigns WHERE id = ?'),
-  pause: db.prepare("UPDATE campaigns SET status = 'paused', error = ? WHERE id = ? AND status = 'running'"),
-  finish: db.prepare(`UPDATE campaigns SET status = 'done', error = NULL, finished_at = ${NOW} WHERE id = ? AND status = 'running'`),
+  nextCampaign: () => db.get("SELECT * FROM campaigns WHERE status = 'running' ORDER BY id LIMIT 1"),
+  nextRow: (cid) => db.get("SELECT * FROM message_log WHERE campaign_id = ? AND status = 'queued' ORDER BY id LIMIT 1", cid),
+  markSending: (id) => db.run(`UPDATE message_log SET status = 'sending', attempts = attempts + 1, updated_at = ${NOW} WHERE id = ? AND status = 'queued'`, id),
+  markSent: (mid, sid, id) => db.run(`UPDATE message_log SET status = 'sent', error = NULL, zoom_message_id = ?, zoom_session_id = ?, sent_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, mid, sid, id),
+  markFailed: (status, err, id) => db.run(`UPDATE message_log SET status = ?, error = ?, updated_at = ${NOW} WHERE id = ?`, status, err, id),
+  requeue: (id) => db.run(`UPDATE message_log SET status = 'queued', error = NULL, updated_at = ${NOW} WHERE id = ?`, id),
+  campaignStatus: async (id) => (await db.get('SELECT status FROM campaigns WHERE id = ?', id))?.status,
+  pause: (err, id) => db.run("UPDATE campaigns SET status = 'paused', error = ? WHERE id = ? AND status = 'running'", err, id),
+  finish: (id) => db.run(`UPDATE campaigns SET status = 'done', error = NULL, finished_at = ${NOW} WHERE id = ? AND status = 'running'`, id),
 };
 
 /** After a restart: anything mid-send is unknown (never auto-resent); running sends are paused. */
-function recover() {
-  db.prepare(`UPDATE message_log SET status = 'unknown', error = 'The app was closed while this text was being sent - check the Zoom app before retrying', updated_at = ${NOW} WHERE status = 'sending'`).run();
-  db.prepare("UPDATE campaigns SET status = 'paused', error = 'The app was closed during sending. Click Resume to send the rest.' WHERE status = 'running'").run();
+async function recover() {
+  await db.run(`UPDATE message_log SET status = 'unknown', error = 'The app was restarted while this text was being sent - check the Zoom app before retrying', updated_at = ${NOW} WHERE status = 'sending'`);
+  await db.run("UPDATE campaigns SET status = 'paused', error = 'The app was restarted during sending. Click Resume to send the rest.' WHERE status = 'running'");
 }
 
 async function processRow(campaign, row) {
-  if (!q.markSending.run(row.id).changes) return; // someone else changed it (cancelled)
+  if (!(await q.markSending(row.id)).changes) return; // someone else changed it (cancelled)
   for (let attempt = 0; ; attempt++) {
     try {
       const r = await zoom.sendSms({ sender: campaign.sender, to: row.phone, message: campaign.body });
-      q.markSent.run(r.messageId, r.sessionId, row.id);
+      await q.markSent(r.messageId, r.sessionId, row.id);
       return;
     } catch (e) {
       const kind = e.kind || 'terminal';
@@ -44,11 +44,11 @@ async function processRow(campaign, row) {
       }
       if (kind === 'config') {
         // Same problem for every number: put this one back and pause the whole send.
-        q.requeue.run(null, row.id);
-        q.pause.run(e.message, campaign.id);
+        await q.requeue(row.id);
+        await q.pause(e.message, campaign.id);
         return;
       }
-      q.markFailed.run(kind === 'ambiguous' ? 'unknown' : 'failed', zoom.scrub(e.message), row.id);
+      await q.markFailed(kind === 'ambiguous' ? 'unknown' : 'failed', zoom.scrub(e.message), row.id);
       return;
     }
   }
@@ -59,24 +59,32 @@ async function loop() {
   running = true;
   try {
     for (;;) {
-      const campaign = q.nextCampaign.get();
-      if (!campaign) {
-        await new Promise((r) => { wake = r; setTimeout(r, 5000); });
-        wake = null;
+      let campaign;
+      try {
+        campaign = await q.nextCampaign();
+        if (campaign) {
+          const row = await q.nextRow(campaign.id);
+          if (!row) { await q.finish(campaign.id); continue; }
+          await processRow(campaign, row);
+          if ((await q.campaignStatus(campaign.id)) === 'running' && DELAY_MS) await sleep(DELAY_MS);
+          continue;
+        }
+      } catch (e) {
+        // Database hiccup (e.g. hosted DB reconnecting): wait and carry on rather than stopping the sender.
+        console.error('Sender error:', zoom.scrub(e.message));
+        await sleep(5000);
         continue;
       }
-      const row = q.nextRow.get(campaign.id);
-      if (!row) { q.finish.run(campaign.id); continue; }
-      await processRow(campaign, row);
-      if (q.campaignStatus.get(campaign.id)?.status === 'running' && DELAY_MS) await sleep(DELAY_MS);
+      await new Promise((r) => { wake = r; setTimeout(r, 5000); });
+      wake = null;
     }
   } finally {
     running = false;
   }
 }
 
-function start() {
-  recover();
+async function start() {
+  await recover();
   loop().catch((e) => console.error('Sender stopped:', zoom.scrub(e.message)));
 }
 

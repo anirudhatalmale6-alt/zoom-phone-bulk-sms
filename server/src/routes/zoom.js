@@ -8,9 +8,9 @@ const router = express.Router();
 router.get('/status', (_req, res) => res.json(zoom.status()));
 
 // URL of Zoom's login/consent page
-router.post('/connect', (req, res) => {
+router.post('/connect', async (req, res) => {
   if (!zoom.isConfigured()) return res.status(400).json({ error: 'Enter your Zoom Client ID and Client Secret first' });
-  res.json({ url: zoom.authorizeUrl(Number(process.env.PORT || 4000)) });
+  res.json({ url: await zoom.authorizeUrl(Number(process.env.PORT || 4000)) });
 });
 
 // Fallback: paste the code shown on the return page
@@ -26,21 +26,21 @@ router.post('/code', async (req, res) => {
 });
 
 // Save the General app's Client ID + Secret (stored only in the local database)
-router.post('/credentials', (req, res) => {
+router.post('/credentials', async (req, res) => {
   const id = String(req.body?.client_id ?? '').trim();
   const secret = String(req.body?.client_secret ?? '').trim();
   if (!/^[A-Za-z0-9_-]{8,}$/.test(id)) return res.status(400).json({ error: 'That Client ID does not look right' });
   if (!/^[A-Za-z0-9_-]{8,}$/.test(secret)) return res.status(400).json({ error: 'That Client Secret does not look right' });
-  zoom.saveCredentials(id, secret);
+  await zoom.saveCredentials(id, secret);
   res.json(zoom.status());
 });
 
-router.post('/disconnect', (_req, res) => { zoom.disconnect(); res.json(zoom.status()); });
+router.post('/disconnect', async (_req, res) => { await zoom.disconnect(); res.json(zoom.status()); });
 
-router.post('/sender', (req, res) => {
+router.post('/sender', async (req, res) => {
   const { phone, error } = normalizePhone(req.body?.number);
   if (!phone) return res.status(400).json({ error });
-  setSetting('sender_number', phone);
+  await setSetting('sender_number', phone);
   res.json(zoom.status());
 });
 

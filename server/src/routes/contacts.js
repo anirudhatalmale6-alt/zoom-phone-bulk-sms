@@ -1,12 +1,12 @@
 const express = require('express');
-const { db, NOW } = require('../db');
+const { db, NOW, isUniqueViolation } = require('../db');
 const { normalizePhone } = require('../lib/phone');
 const { toId, touchList } = require('./lists');
 
 const router = express.Router();
 
 // Edit one contact
-router.patch('/:id', (req, res) => {
+router.patch('/:id', async (req, res) => {
   const id = toId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad contact id' });
   const sets = [];
@@ -23,34 +23,38 @@ router.patch('/:id', (req, res) => {
   }
   if (!sets.length) return res.status(400).json({ error: 'Nothing to update' });
   try {
-    const row = db.prepare(
+    const row = await db.get(
       `UPDATE contacts SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?
        RETURNING id, list_id, name, phone, created_at, updated_at`,
-    ).get(...params, id);
+      ...params, id,
+    );
     if (!row) return res.status(404).json({ error: 'Contact not found' });
-    touchList.run(row.list_id);
+    await touchList(db, row.list_id);
     res.json(row);
   } catch (e) {
-    if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'That number is already in this list' });
+    if (isUniqueViolation(e)) return res.status(409).json({ error: 'That number is already in this list' });
     throw e;
   }
 });
 
 // Delete one contact
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   const id = toId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad contact id' });
-  const r = db.prepare('DELETE FROM contacts WHERE id = ?').run(id);
+  const r = await db.run('DELETE FROM contacts WHERE id = ?', id);
   if (!r.changes) return res.status(404).json({ error: 'Contact not found' });
   res.json({ ok: true });
 });
 
 // Delete several contacts at once — an empty id list deletes nothing
-router.post('/bulk-delete', (req, res) => {
+router.post('/bulk-delete', async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(toId).filter(Boolean);
   if (!ids.length) return res.status(400).json({ error: 'No contacts selected' });
-  const del = db.prepare('DELETE FROM contacts WHERE id = ?');
-  const deleted = db.transaction(() => ids.reduce((n, i) => n + del.run(i).changes, 0))();
+  const deleted = await db.tx(async (t) => {
+    let n = 0;
+    for (const i of ids) n += (await t.run('DELETE FROM contacts WHERE id = ?', i)).changes;
+    return n;
+  });
   res.json({ deleted });
 });
 

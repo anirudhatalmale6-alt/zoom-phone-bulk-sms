@@ -12,10 +12,10 @@ const TIMEOUT_MS = Number(process.env.ZOOM_TIMEOUT_MS || 20000);
 const clientId = () => (getSetting('zoom_client_id') || process.env.ZOOM_CLIENT_ID || '').trim();
 const clientSecret = () => (getSetting('zoom_client_secret') || process.env.ZOOM_CLIENT_SECRET || '').trim();
 
-function saveCredentials(id, secret) {
-  setSetting('zoom_client_id', String(id).trim());
-  setSetting('zoom_client_secret', String(secret).trim());
-  disconnect(); // tokens from another app are no longer valid
+async function saveCredentials(id, secret) {
+  await setSetting('zoom_client_id', String(id).trim());
+  await setSetting('zoom_client_secret', String(secret).trim());
+  await disconnect(); // tokens from another app are no longer valid
 }
 const redirectUri = () => (process.env.ZOOM_REDIRECT_URL || DEFAULT_REDIRECT).trim();
 const isConfigured = () => !!(clientId() && clientSecret());
@@ -45,11 +45,11 @@ function publicUrl() {
   return /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(u) ? u : '';
 }
 
-function authorizeUrl(port) {
+async function authorizeUrl(port) {
   const rand = crypto.randomBytes(12).toString('hex');
   const site = publicUrl();
   const state = site ? `${rand}~${Buffer.from(site).toString('base64url')}` : `${rand}.${port}`;
-  setSetting('zoom_oauth_state', JSON.stringify({ state, at: Date.now() }));
+  await setSetting('zoom_oauth_state', JSON.stringify({ state, at: Date.now() }));
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId(), redirect_uri: redirectUri(), state });
   return `${OAUTH_BASE}/oauth/authorize?${q}`;
 }
@@ -81,17 +81,18 @@ async function tokenRequest(params) {
   if (!res.ok || !body.access_token) {
     throw new ZoomError(`Zoom login failed: ${body.reason || body.error_description || body.error || `HTTP ${res.status}`}`, { status: res.status, kind: 'config' });
   }
-  setSetting('zoom_access_token', body.access_token);
-  if (body.refresh_token) setSetting('zoom_refresh_token', body.refresh_token); // Zoom rotates it on every refresh
-  setSetting('zoom_token_expires', Date.now() + (Number(body.expires_in || 3600) - 120) * 1000);
-  if (body.scope) setSetting('zoom_scopes', body.scope);
+  // Save the rotated refresh token first: Zoom has already invalidated the old one.
+  if (body.refresh_token) await setSetting('zoom_refresh_token', body.refresh_token);
+  await setSetting('zoom_access_token', body.access_token);
+  await setSetting('zoom_token_expires', Date.now() + (Number(body.expires_in || 3600) - 120) * 1000);
+  if (body.scope) await setSetting('zoom_scopes', body.scope);
   return body.access_token;
 }
 
 async function exchangeCode(code) {
   if (!isConfigured()) throw new ZoomError('Enter your Zoom Client ID and Client Secret first', { kind: 'config' });
   await tokenRequest({ grant_type: 'authorization_code', code: String(code).trim(), redirect_uri: redirectUri() });
-  setSetting('zoom_oauth_state', null);
+  await setSetting('zoom_oauth_state', null);
   await loadProfile();
 }
 
@@ -105,8 +106,8 @@ async function accessToken({ force = false } = {}) {
   // Only one refresh at a time: Zoom invalidates the old refresh token as soon as it is used.
   if (!refreshing) {
     refreshing = tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh })
-      .catch((e) => {
-        if (e.kind === 'config') disconnect(); // refresh token revoked/expired: user must reconnect
+      .catch(async (e) => {
+        if (e.kind === 'config') await disconnect(); // refresh token revoked/expired: user must reconnect
         throw new ZoomError('Zoom connection expired. Click "Connect Zoom" again.', { kind: 'config' });
       })
       .finally(() => { refreshing = null; });
@@ -133,20 +134,20 @@ async function api(method, path, body) {
 async function loadProfile() {
   try {
     const { res, data } = await api('GET', '/users/me');
-    if (res.ok && data) setSetting('zoom_user', [data.first_name, data.last_name].filter(Boolean).join(' ') || data.email || '');
+    if (res.ok && data) await setSetting('zoom_user', [data.first_name, data.last_name].filter(Boolean).join(' ') || data.email || '');
   } catch { /* optional */ }
   try {
     const { res, data } = await api('GET', '/phone/users/me');
     if (res.ok && data?.phone_numbers) {
       const nums = data.phone_numbers.map((p) => p.number).filter(Boolean);
-      setSetting('zoom_numbers', JSON.stringify(nums));
-      if (!getSetting('sender_number') && nums[0]) setSetting('sender_number', nums[0]);
+      await setSetting('zoom_numbers', JSON.stringify(nums));
+      if (!getSetting('sender_number') && nums[0]) await setSetting('sender_number', nums[0]);
     }
   } catch { /* optional */ }
 }
 
-function disconnect() {
-  for (const k of ['zoom_access_token', 'zoom_refresh_token', 'zoom_token_expires', 'zoom_scopes', 'zoom_user', 'zoom_numbers']) setSetting(k, null);
+async function disconnect() {
+  for (const k of ['zoom_access_token', 'zoom_refresh_token', 'zoom_token_expires', 'zoom_scopes', 'zoom_user', 'zoom_numbers']) await setSetting(k, null);
 }
 
 function status() {
