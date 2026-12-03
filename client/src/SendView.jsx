@@ -37,7 +37,7 @@ function ZoomCard({ zs, reload, notify }) {
     return (
       <div className="card zoom-card">
         <div className="zoom-head"><span className="dot off" /> <b>Step 1: add your Zoom app</b></div>
-        <p className="muted small">From your <b>General app</b> in marketplace.zoom.us → App Credentials. These stay on this computer.
+        <p className="muted small">From your <b>General app</b> in marketplace.zoom.us → App Credentials. They are stored only inside this app.
           In the Zoom app, the OAuth Redirect URL must be <code>{zs.redirect}</code></p>
         <div className="row">
           <input placeholder="Client ID" value={id} onChange={(e) => setId(e.target.value)} />
