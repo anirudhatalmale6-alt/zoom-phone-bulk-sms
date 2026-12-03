@@ -43,7 +43,12 @@ if (PG) {
   };
   NOW = `to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 } else {
-  const Database = require('better-sqlite3');
+  let Database;
+  try {
+    Database = require('better-sqlite3');
+  } catch {
+    throw new Error('The local database module is not installed. Run the start file again, or set DATABASE_URL to use Postgres.');
+  }
   file = process.env.DB_FILE ? path.resolve(ROOT, process.env.DB_FILE) : path.join(ROOT, 'data', 'zsms.db');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const sq = new Database(file);
