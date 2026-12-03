@@ -35,6 +35,13 @@ router.post('/credentials', async (req, res) => {
   res.json(zoom.status());
 });
 
+// Re-read who is connected and their SMS numbers (no reconnect needed)
+router.post('/refresh', async (_req, res) => {
+  if (!zoom.status().connected) return res.status(400).json({ error: 'Connect Zoom first' });
+  await zoom.loadProfile();
+  res.json(zoom.status());
+});
+
 router.post('/disconnect', async (_req, res) => { await zoom.disconnect(); res.json(zoom.status()); });
 
 router.post('/sender', async (req, res) => {

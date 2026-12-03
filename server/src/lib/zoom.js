@@ -130,24 +130,39 @@ async function api(method, path, body) {
   return { res, data, text };
 }
 
-/** Who is connected + which phone numbers they own (best effort: needs read scopes). */
+/** Who is connected + which phone numbers they can text from (best effort: depends on the app's scopes). */
 async function loadProfile() {
+  const notes = [];
   try {
     const { res, data } = await api('GET', '/users/me');
     if (res.ok && data) await setSetting('zoom_user', [data.first_name, data.last_name].filter(Boolean).join(' ') || data.email || '');
-  } catch { /* optional */ }
+    else notes.push(`user: ${data?.message || res.status}`);
+  } catch (e) { notes.push(`user: ${e.message}`); }
+  const nums = new Set();
   try {
     const { res, data } = await api('GET', '/phone/users/me');
-    if (res.ok && data?.phone_numbers) {
-      const nums = data.phone_numbers.map((p) => p.number).filter(Boolean);
-      await setSetting('zoom_numbers', JSON.stringify(nums));
-      if (!getSetting('sender_number') && nums[0]) await setSetting('sender_number', nums[0]);
-    }
-  } catch { /* optional */ }
+    if (res.ok && data?.phone_numbers) data.phone_numbers.forEach((p) => p.number && nums.add(p.number));
+    else notes.push(`phone user: ${data?.message || res.status}`);
+  } catch (e) { notes.push(`phone user: ${e.message}`); }
+  // Fallback with only SMS scopes: the numbers this user has texted from (session owner side).
+  try {
+    const { res, data } = await api('GET', '/phone/users/me/sms/sessions?page_size=50');
+    if (res.ok && Array.isArray(data?.sms_sessions)) {
+      for (const sess of data.sms_sessions) {
+        for (const p of sess.participants || []) {
+          if (p.is_session_owner && p.phone_number) nums.add(p.phone_number.startsWith('+') ? p.phone_number : `+${p.phone_number}`);
+        }
+      }
+      if (!data.sms_sessions.length) notes.push('sms sessions: none for this user');
+    } else notes.push(`sms sessions: ${data?.message || res.status}`);
+  } catch (e) { notes.push(`sms sessions: ${e.message}`); }
+  await setSetting('zoom_numbers', JSON.stringify([...nums]));
+  if (!getSetting('sender_number') && nums.size) await setSetting('sender_number', [...nums][0]);
+  await setSetting('zoom_profile_notes', scrub(notes.join(' | ')) || null);
 }
 
 async function disconnect() {
-  for (const k of ['zoom_access_token', 'zoom_refresh_token', 'zoom_token_expires', 'zoom_scopes', 'zoom_user', 'zoom_numbers']) await setSetting(k, null);
+  for (const k of ['zoom_access_token', 'zoom_refresh_token', 'zoom_token_expires', 'zoom_scopes', 'zoom_user', 'zoom_numbers', 'zoom_profile_notes']) await setSetting(k, null);
 }
 
 function status() {
@@ -161,6 +176,7 @@ function status() {
     numbers,
     sender: getSetting('sender_number') || (process.env.ZOOM_SENDER_NUMBER || '').trim(),
     redirect: redirectUri(),
+    profile_notes: getSetting('zoom_profile_notes') || '',
   };
 }
 
@@ -190,8 +206,15 @@ async function sendSms({ sender, to, message }) {
   const msg = data?.message || text || `HTTP ${res.status}`;
   let kind = 'terminal';
   if (res.status === 429 || res.status >= 500) kind = 'retryable';
-  if (res.status === 401 || res.status === 403 || /scope|access token|does not belong|not.*(enabled|authorized|permission)/i.test(msg)) kind = 'config';
-  const err = new ZoomError(`${msg}${data?.code ? ` (Zoom code ${data.code})` : ''}`, { status: res.status, code: data?.code ?? null, kind });
+  // Account / setup problems are the same for every number: pause the send instead of failing each one.
+  const SETUP_CODES = {
+    7017: 'SMS is turned off for this Zoom user or account. In Zoom: Admin > Phone System Management > account and user Policy > SMS (also allow third-party apps/API).',
+    7639: 'This number does not belong to the Zoom user you connected. Connect Zoom with the user who owns the number.',
+    7642: 'This number is not an SMS number of the connected Zoom user (or is not in your SMS campaign).',
+  };
+  const hint = SETUP_CODES[data?.code];
+  if (hint || res.status === 401 || res.status === 403 || /scope|access token|does not belong|not.*(enabled|authorized|permission)/i.test(msg)) kind = 'config';
+  const err = new ZoomError(`${msg}${data?.code ? ` (Zoom code ${data.code})` : ''}${hint ? ` - ${hint}` : ''}`, { status: res.status, code: data?.code ?? null, kind });
   const ra = Number(res.headers.get('retry-after'));
   if (Number.isFinite(ra) && ra > 0) err.retryAfterMs = ra * 1000;
   throw err;
