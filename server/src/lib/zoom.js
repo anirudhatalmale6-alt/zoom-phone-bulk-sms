@@ -41,7 +41,7 @@ class ZoomError extends Error {
 // PUBLIC_URL (e.g. https://sms.example.com) is set when the app is hosted; the return page then
 // forwards Zoom's code to that site instead of to localhost.
 function publicUrl() {
-  const u = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  const u = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
   return /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(u) ? u : '';
 }
 
