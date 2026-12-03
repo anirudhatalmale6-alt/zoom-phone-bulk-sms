@@ -12,9 +12,9 @@ fail() { echo; echo "Something went wrong. Please send a screenshot of this wind
 
 # Install / rebuild on first run and whenever VERSION changes (after an update).
 if [ ! -f client/dist/index.html ] || ! cmp -s VERSION client/dist/VERSION; then
-  echo "Installing / updating, please wait. This only happens after a new version..."
-  npm --prefix server install --omit=dev || fail
-  npm --prefix client install && npm --prefix client run build || fail
+  echo "Installing / updating. This takes 2-3 minutes - please do not press any keys."
+  npm --prefix server install --omit=dev --no-audit --no-fund --loglevel=error || fail
+  npm --prefix client install --no-audit --no-fund --loglevel=error && npm --prefix client run build || fail
   cp VERSION client/dist/VERSION
 fi
 if [ ! -f .env ]; then

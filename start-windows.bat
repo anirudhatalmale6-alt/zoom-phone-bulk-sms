@@ -17,9 +17,12 @@ if not defined NEEDBUILD (
   fc /b "VERSION" "client\dist\VERSION" >nul 2>nul || set NEEDBUILD=1
 )
 if defined NEEDBUILD (
-  echo Installing / updating, please wait. This only happens after a new version...
-  call npm --prefix server install --omit=dev || goto :error
-  call npm --prefix client install || goto :error
+  echo.
+  echo Installing / updating. This takes 2-3 minutes - please do not press any keys.
+  echo It only happens the first time and after an update.
+  echo.
+  call npm --prefix server install --omit=dev --no-audit --no-fund --loglevel=error || goto :error
+  call npm --prefix client install --no-audit --no-fund --loglevel=error || goto :error
   call npm --prefix client run build || goto :error
   copy /y "VERSION" "client\dist\VERSION" >nul
 )
