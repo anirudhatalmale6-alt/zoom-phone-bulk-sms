@@ -3,3 +3,4 @@ client/dist/
 .env
 *.log
 data/
+zoom-credentials.env

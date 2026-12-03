@@ -1,4 +1,6 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env'), quiet: true });
+// Optional second file with just the Zoom app credentials (lets an update add them without touching .env).
+require('dotenv').config({ path: require('path').join(__dirname, '..', '..', 'zoom-credentials.env'), quiet: true });
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
